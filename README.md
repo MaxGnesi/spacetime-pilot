@@ -3,6 +3,7 @@
 A browser space shooter that teaches real physics, from Newton's laws to black holes and gravitational waves, in 10 levels.
 
 **▶ Play it:** https://maxgnesi.github.io/spacetime-pilot/
+**▶ Also on itch.io:** https://birchcorp-1234.itch.io/spacetime-pilot
 
 ## The levels
 
