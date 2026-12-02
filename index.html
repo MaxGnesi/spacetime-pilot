@@ -232,6 +232,10 @@ addEventListener("keyup", e => keys[e.code] = false);
 // Mouse: ship follows the cursor, hold left button to fire.
 // Touch: drag to move (ship sits above your finger) with auto-fire.
 let pointer = null, mouse = null, mouseDown = false;
+// Touch ULTI button (bottom-left), shown once the player has used touch. Its finger never steers the ship.
+let touchUsed = false, ultiBtnId = null;
+const ULTI_BTN = { x: 42, y: H - 42, r: 28 };
+const onUltiBtn = pt => Math.hypot(pt.x - ULTI_BTN.x, pt.y - ULTI_BTN.y) <= ULTI_BTN.r + 8;
 function ptr(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
 const SHIP_Y = 392, SHIP_SPACING = 84;
 const shipSlotX = i => W/2 + (i - (SHIPS.length - 1) / 2) * SHIP_SPACING;
@@ -257,15 +261,19 @@ cv.addEventListener("pointerdown", e => {
   if ((state === "clear" || state === "brief" || state === "over") && !cardReady()) return;
   if (state === "clear") { startLevel(level + 1); return; }
   if (state === "brief") { state = "play"; return; }
+  if (e.pointerType !== "mouse") {
+    touchUsed = true;
+    if (state === "play" && onUltiBtn(ptr(e))) { ultiBtnId = e.pointerId; bomb(); return; }
+  }
   cv.setPointerCapture(e.pointerId);
   if (e.pointerType === "mouse") { mouse = ptr(e); if (e.button === 0) mouseDown = true; if (e.button === 2) bomb(); }
   else pointer = ptr(e);
 });
 cv.addEventListener("pointermove", e => {
   if (e.pointerType === "mouse") mouse = ptr(e);
-  else if (pointer) pointer = ptr(e);
+  else if (pointer && e.pointerId !== ultiBtnId) pointer = ptr(e);
 });
-cv.addEventListener("pointerup", e => { if (e.pointerType === "mouse") mouseDown = false; else pointer = null; });
+cv.addEventListener("pointerup", e => { if (e.pointerType === "mouse") mouseDown = false; else if (e.pointerId === ultiBtnId) ultiBtnId = null; else pointer = null; });
 cv.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !mouseDown) mouse = null; });
 cv.addEventListener("contextmenu", e => e.preventDefault());
 
@@ -3339,6 +3347,18 @@ function bar(x, y, w, h, f, c) {
   ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
   ctx.fillStyle = c; ctx.fillRect(x, y, w * clamp(f, 0, 1), h);
 }
+function ultiButton(p) {
+  const { x: bx, y: by, r } = ULTI_BTN, hawk = level === 6 && BH.ready;
+  const ready = hawk || (p.ultis > 0 && bossUltiCd <= 0), pulse = 0.5 + Math.sin(t * 6) * 0.5;
+  ctx.save();
+  ctx.globalAlpha = ready ? 0.75 + pulse * 0.2 : 0.35;
+  ctx.fillStyle = "rgba(10,14,24,0.6)"; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = hawk ? "#8ff" : ready ? "#fb6" : "#987"; ctx.stroke();
+  ctx.fillStyle = ctx.strokeStyle; ctx.textAlign = "center"; ctx.font = "bold 12px system-ui";
+  ctx.fillText("ULTI", bx, by + (hawk ? 4 : 0));
+  if (!hawk) { ctx.font = "bold 11px system-ui"; ctx.fillText(bossUltiCd > 0 && p.ultis > 0 ? Math.ceil(bossUltiCd) + "s" : "×" + p.ultis, bx, by + 14); }
+  ctx.restore(); ctx.textAlign = "left"; ctx.font = "bold 12px system-ui";
+}
 function hud() {
   if (state === "title") return;
   const p = player;
@@ -3359,6 +3379,7 @@ function hud() {
   if (p.ultis > 0 && bossUltiCd > 0) { ctx.fillStyle = "#987"; ctx.fillText(`ULTI ×${p.ultis}  ready in ${Math.ceil(bossUltiCd)}s`, 14, 64); }
   else if (p.ultis > 0) { ctx.fillStyle = `rgba(255,200,120,${0.7 + Math.sin(t * 6) * 0.3})`; ctx.fillText(`ULTI ×${p.ultis}${p.ultis >= MAX_ULTIS ? " (MAX)" : ""}  [B]`, 14, 64); }
   else { ctx.fillStyle = "#987"; ctx.fillText("ULTI ×0", 14, 64); }
+  if (touchUsed && state === "play") ultiButton(p);
   if (ultiBoost) { ctx.fillStyle = "#fb4"; ctx.font = "bold 11px system-ui"; ctx.fillText("★ DOUBLE ULTI ROUND", 14, 82); }
   if (godMode()) { ctx.fillStyle = "#ff6"; ctx.font = "bold 11px system-ui"; ctx.textAlign = "center"; ctx.fillText("GOD MODE (test)", W/2, 20); ctx.textAlign = "left"; }
   if (p.coherent > 0) { draw(PSI_ORB || IMG.powerup_rapid, W - 22, y, 22); bar(W - 64, y - 3, 30, 5, p.coherent / PSI_TIME, "#8ff"); y += 26; }

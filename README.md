@@ -26,7 +26,7 @@ There are a few secrets hidden along the way.
 
 - **Move:** arrow keys / WASD / mouse (touch works too)
 - **Fire:** Space or hold the left mouse button
-- **ULTI bomb:** B or right-click
+- **ULTI bomb:** B or right-click (on touchscreens: the ULTI button, bottom-left)
 - **Pause:** P · **Music:** M
 
 ## Running it locally
