@@ -110,12 +110,40 @@ function buildBackgrounds() {
     }
   }
 }
+// Safari (so every browser on iPhone/iPad) ignores ctx.filter: there the recolours are done pixel by pixel instead
+const CTX_FILTER = (() => { try { const x = document.createElement("canvas").getContext("2d");
+  x.filter = "invert(1)"; x.fillStyle = "#000"; x.fillRect(0, 0, 1, 1); return x.getImageData(0, 0, 1, 1).data[0] > 128; } catch (_) { return true; } })();
+function recolor(d, f) { // CSS hue-rotate / saturate / brightness / invert, applied in order like the real filter
+  const ops = [...f.matchAll(/([a-z-]+)\(([-\d.]+)(deg)?\)/g)].map(m => {
+    const v = +m[2];
+    if (m[1] === "hue-rotate") { const a = v * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [
+      .213 + c*.787 - s*.213, .715 - c*.715 - s*.715, .072 - c*.072 + s*.928, 0,
+      .213 - c*.213 + s*.143, .715 + c*.285 + s*.140, .072 - c*.072 - s*.283, 0,
+      .213 - c*.213 - s*.787, .715 - c*.715 + s*.715, .072 + c*.928 + s*.072, 0]; }
+    if (m[1] === "saturate") return [.213 + .787*v, .715 - .715*v, .072 - .072*v, 0,
+      .213 - .213*v, .715 + .285*v, .072 - .072*v, 0,  .213 - .213*v, .715 - .715*v, .072 + .928*v, 0];
+    if (m[1] === "brightness") return [v, 0, 0, 0,  0, v, 0, 0,  0, 0, v, 0];
+    if (m[1] === "invert") { const k = 1 - 2 * v, o = 255 * v; return [k, 0, 0, o,  0, k, 0, o,  0, 0, k, o]; }
+    return null; }).filter(Boolean);
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i+3]) continue;
+    let r = d[i], g = d[i+1], b = d[i+2];
+    for (const M of ops) { const R = M[0]*r + M[1]*g + M[2]*b + M[3], G = M[4]*r + M[5]*g + M[6]*b + M[7], B = M[8]*r + M[9]*g + M[10]*b + M[11];
+      r = R < 0 ? 0 : R > 255 ? 255 : R; g = G < 0 ? 0 : G > 255 ? 255 : G; b = B < 0 ? 0 : B > 255 ? 255 : B; }
+    d[i] = r; d[i+1] = g; d[i+2] = b;
+  }
+}
+function drawFiltered(x, im, f, w, h) { // x.drawImage(im, 0, 0, w, h) through the CSS filter f, on any browser
+  if (CTX_FILTER) { x.filter = f; x.drawImage(im, 0, 0, w, h); x.filter = "none"; return; }
+  x.drawImage(im, 0, 0, w, h);
+  try { const id = x.getImageData(0, 0, w, h); recolor(id.data, f); x.putImageData(id, 0, 0); } catch (_) {} // file:// may taint: unfiltered
+}
 let EXOTIC_ORB = null;
 function buildExoticOrb() {
   const s = IMG.powerup_shield; if (!s.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(70deg) saturate(1.8)"; x.drawImage(s, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "rgba(30,0,60,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
+  const x = c.getContext("2d"); drawFiltered(x, s, "hue-rotate(70deg) saturate(1.8)", 128, 128);
+  x.fillStyle = "rgba(30,0,60,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
   x.fillStyle = "#e8d8ff"; x.font = "bold 36px system-ui"; x.textAlign = "center"; x.fillText("−ρ", 64, 72);
   x.font = "bold 15px system-ui"; x.fillText("OPEN", 64, 92);
   EXOTIC_ORB = c;
@@ -124,8 +152,8 @@ let GAS_ORB = null;
 function buildGasOrb() {
   const s = IMG.powerup_rapid; if (!s.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(-25deg) saturate(1.6)"; x.drawImage(s, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "rgba(60,25,0,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
+  const x = c.getContext("2d"); drawFiltered(x, s, "hue-rotate(-25deg) saturate(1.6)", 128, 128);
+  x.fillStyle = "rgba(60,25,0,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
   x.fillStyle = "#ffd9a0"; x.font = "bold 30px system-ui"; x.textAlign = "center"; x.fillText("GAS", 64, 75);
   GAS_ORB = c;
 }
@@ -133,8 +161,8 @@ let PSI_ORB = null;
 function buildPsiOrb() {
   const s = IMG.powerup_rapid; if (!s.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(130deg) saturate(1.8)"; x.drawImage(s, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "rgba(0,30,40,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
+  const x = c.getContext("2d"); drawFiltered(x, s, "hue-rotate(130deg) saturate(1.8)", 128, 128);
+  x.fillStyle = "rgba(0,30,40,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
   x.fillStyle = "#cfffff"; x.font = "bold 46px serif"; x.textAlign = "center"; x.fillText("ψ", 64, 80);
   PSI_ORB = c;
 }
@@ -142,8 +170,8 @@ let HAWK_ORB = null;
 function buildHawkOrb() {
   const s = IMG.powerup_shield; if (!s.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(-25deg) saturate(1.9) brightness(1.2)"; x.drawImage(s, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "rgba(0,40,50,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
+  const x = c.getContext("2d"); drawFiltered(x, s, "hue-rotate(-25deg) saturate(1.9) brightness(1.2)", 128, 128);
+  x.fillStyle = "rgba(0,40,50,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
   x.fillStyle = "#dfffff"; x.font = "bold 44px system-ui"; x.textAlign = "center"; x.fillText("H", 64, 78);
   x.font = "bold 12px system-ui"; x.fillText("HAWKING", 64, 96);
   HAWK_ORB = c;
@@ -152,8 +180,8 @@ let LIFE_ORB = null;
 function buildLifeOrb() {
   const h = IMG.powerup_health, pl = shipImg(); if (!h || !h.naturalWidth || !pl || !pl.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(190deg) saturate(1.6)"; x.drawImage(h, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "rgba(60,0,40,0.75)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
+  const x = c.getContext("2d"); drawFiltered(x, h, "hue-rotate(190deg) saturate(1.6)", 128, 128);
+  x.fillStyle = "rgba(60,0,40,0.75)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
   x.drawImage(pl, 34, 30, 60, 60);
   x.fillStyle = "#fff"; x.font = "bold 22px system-ui"; x.textAlign = "center"; x.fillText("1UP", 64, 104);
   LIFE_ORB = c;
@@ -162,8 +190,8 @@ let ULTI_ORB = null;
 function buildUltiOrb() {
   const r = IMG.powerup_rapid; if (!r.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(-25deg) saturate(1.8)"; x.drawImage(r, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "rgba(50,15,0,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
+  const x = c.getContext("2d"); drawFiltered(x, r, "hue-rotate(-25deg) saturate(1.8)", 128, 128);
+  x.fillStyle = "rgba(50,15,0,0.8)"; x.beginPath(); x.arc(64, 64, 36, 0, 7); x.fill();
   x.strokeStyle = "#ffd27a"; x.lineWidth = 4; x.lineCap = "round";
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath();
     x.moveTo(64 + Math.cos(a) * 9, 56 + Math.sin(a) * 9); x.lineTo(64 + Math.cos(a) * 22, 56 + Math.sin(a) * 22); x.stroke(); }
@@ -175,8 +203,8 @@ let FULLHP_ORB = null;
 function buildFullHpOrb() {
   const h = IMG.powerup_health; if (!h.naturalWidth) return;
   const c = document.createElement("canvas"); c.width = c.height = 128;
-  const x = c.getContext("2d"); x.filter = "hue-rotate(-75deg) saturate(1.8) brightness(1.15)"; x.drawImage(h, 0, 0, 128, 128);
-  x.filter = "none"; x.fillStyle = "#fff"; x.strokeStyle = "rgba(90,50,0,0.9)"; x.lineWidth = 4;
+  const x = c.getContext("2d"); drawFiltered(x, h, "hue-rotate(-75deg) saturate(1.8) brightness(1.15)", 128, 128);
+  x.fillStyle = "#fff"; x.strokeStyle = "rgba(90,50,0,0.9)"; x.lineWidth = 4;
   x.font = "bold 22px system-ui"; x.textAlign = "center"; x.strokeText("MAX", 64, 106); x.fillText("MAX", 64, 106);
   FULLHP_ORB = c;
 }
@@ -189,20 +217,24 @@ function makeSaucer() { // drawn flying saucer, used until Gemini's enemy_saucer
   x.fillStyle = "rgba(120,255,160,0.35)"; x.beginPath(); x.ellipse(64, 92, 30, 7, 0, 0, 7); x.fill();
   return c;
 }
+let PULSAR_SPLIT = null;
 function buildVariants() {
   if (!imgOk("enemy_saucer")) IMG.enemy_saucer = makeSaucer();
   if (!imgOk("player_anti") && IMG.player.naturalWidth) { // antimatter ship: the Comet ship in inverted "anti" colours
     const c = document.createElement("canvas"); c.width = IMG.player.naturalWidth; c.height = IMG.player.naturalHeight;
-    const x = c.getContext("2d"); x.filter = "invert(1) hue-rotate(180deg) saturate(1.4)"; x.drawImage(IMG.player, 0, 0);
+    const x = c.getContext("2d"); drawFiltered(x, IMG.player, "invert(1) hue-rotate(180deg) saturate(1.4)", c.width, c.height);
     c.naturalWidth = c.width; IMG.player_anti = c; }
   buildLifeOrb(); buildUltiOrb(); buildFullHpOrb(); buildExoticOrb(); buildHawkOrb(); buildPsiOrb(); buildGasOrb();
   buildBackgrounds();
   for (const lv in PAL) for (const [n, f] of Object.entries(PAL[lv])) {
     const im = IMG[n]; if (!im.naturalWidth) continue;
     const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
-    const x = c.getContext("2d"); x.filter = f; x.drawImage(im, 0, 0);
+    const x = c.getContext("2d"); drawFiltered(x, im, f, c.width, c.height);
     IMGV[lv][n] = c;
   }
+  if (IMG.boss_pulsar.naturalWidth) { // violet "maybe" stars of the split pulsar
+    const im = IMG.boss_pulsar, c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    drawFiltered(c.getContext("2d"), im, "hue-rotate(40deg) saturate(1.2)", c.width, c.height); PULSAR_SPLIT = c; }
 }
 const SPR = n => (IMGV[level] && IMGV[level][n]) || IMG[n];
 
@@ -230,8 +262,8 @@ addEventListener("keydown", e => {
 });
 addEventListener("keyup", e => keys[e.code] = false);
 // Mouse: ship follows the cursor, hold left button to fire.
-// Touch: drag to move (ship sits above your finger) with auto-fire.
-let pointer = null, mouse = null, mouseDown = false;
+// Touch: relative drag with auto-fire. The ship moves as far as your finger moves; touching a new spot never teleports it.
+let pointer = null, mouse = null, mouseDown = false, touchDX = 0, touchDY = 0;
 // Touch ULTI button (bottom-left), shown once the player has used touch. Its finger never steers the ship.
 let touchUsed = false, ultiBtnId = null;
 const ULTI_BTN = { x: 42, y: H - 42, r: 28 };
@@ -267,13 +299,15 @@ cv.addEventListener("pointerdown", e => {
   }
   cv.setPointerCapture(e.pointerId);
   if (e.pointerType === "mouse") { mouse = ptr(e); if (e.button === 0) mouseDown = true; if (e.button === 2) bomb(); }
-  else pointer = ptr(e);
+  else if (!pointer) { pointer = { id: e.pointerId, ...ptr(e) }; touchDX = touchDY = 0; } // extra fingers don't steer
 });
 cv.addEventListener("pointermove", e => {
   if (e.pointerType === "mouse") mouse = ptr(e);
-  else if (pointer && e.pointerId !== ultiBtnId) pointer = ptr(e);
+  else if (pointer && e.pointerId === pointer.id) { const q = ptr(e); touchDX += q.x - pointer.x; touchDY += q.y - pointer.y; pointer.x = q.x; pointer.y = q.y; }
 });
-cv.addEventListener("pointerup", e => { if (e.pointerType === "mouse") mouseDown = false; else if (e.pointerId === ultiBtnId) ultiBtnId = null; else pointer = null; });
+function touchEnd(e) { if (e.pointerType === "mouse") mouseDown = false; else if (e.pointerId === ultiBtnId) ultiBtnId = null; else if (pointer && e.pointerId === pointer.id) pointer = null; }
+cv.addEventListener("pointerup", touchEnd);
+cv.addEventListener("pointercancel", touchEnd);
 cv.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !mouseDown) mouse = null; });
 cv.addEventListener("contextmenu", e => e.preventDefault());
 
@@ -686,7 +720,7 @@ function startLevel(n) {
   waves = []; pendingSupply = []; bossUltiCd = 0; ultiDrops = 0; ultiDropsMax = nUlti; lifeDrops = 0; lifeQuota = nLife; // ulti charges carry over between levels
   player.hp = player.maxHp; player.inv = 2; player.x = W/2; player.y = H - 110;
   player.gvx = player.gvy = 0; player.kby = 0; player.gas = 0; player.gasLvl = 0; player.rapid = 0; rapidDrops = 0; // rapid fire never carries into the next level
-  mouse = null; pointer = null; mouseDown = false; // start at the start position: the ship follows the mouse only once it moves
+  mouse = null; pointer = null; mouseDown = false; touchDX = touchDY = 0; // start at the start position: the ship follows the mouse only once it moves
   home9Reset(); gauntlet = null; anti = null; antiDone = false; antiRings = []; light = null; lightDone = false; goldPhoton = null; photons = []; if (typeof cv !== "undefined") cv.style.filter = ""; WH = null; lastWHPhase = ""; gates = []; mines = []; qwalls = []; ripples = []; ligo = []; binFar = { ang: 0, last: 0 }; stability = 100; pinchT = 0; caption = null; streaks = [];
   Object.assign(BH, { M: 100, pairT: 3, gone: false, fallT: 0, caught: 0, missed: 0, spawned: 0, ready: false, timeLeft: BH6.timeLimit, why: "", inside: false, enterInside: false, started: false, insideKills: 0, exitOpen: false, tIn: 0, echoT: 0 });
   learned = []; lv = { hits: 0, livesLost: 0, ultis: 0, wrong: 0, right: 0, red: 0, inside: false, pulsarWrong: 0, sentBack: sentBackFlag };
@@ -2326,8 +2360,7 @@ function drawPulsar(b) {
     const jx = b.split ? Math.sin(t * 13 + bd.side * 2) * 2 : 0;
     if (imgOk("boss_pulsar")) {
       const sz = rad * 7.4; ctx.translate(bd.x + jx, bd.y); ctx.rotate(b.axis + 0.785);
-      if (b.split) ctx.filter = "hue-rotate(40deg) saturate(1.2)"; // violet "maybe" stars
-      ctx.drawImage(IMG.boss_pulsar, -sz/2, -sz/2, sz, sz); ctx.filter = "none";
+      ctx.drawImage(b.split && PULSAR_SPLIT || IMG.boss_pulsar, -sz/2, -sz/2, sz, sz); // violet "maybe" stars when split
       if (b.hitT) { ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.beginPath(); ctx.arc(0, 0, rad, 0, 7); ctx.fill(); }
       ctx.restore();
     } else {
@@ -2783,7 +2816,8 @@ function update(dt) {
   p.x += dx * sp * dt; p.y += dy * sp * dt;
   if (dx || dy) mouse = null; // keyboard takes over until the mouse moves again
   else if (mouse) { p.x += (mouse.x - p.x) * Math.min(1, dt*16); p.y += (mouse.y - p.y) * Math.min(1, dt*16); }
-  if (pointer) { p.x += (pointer.x - p.x) * Math.min(1, dt*12); p.y += (pointer.y - 60 - p.y) * Math.min(1, dt*12); }
+  if (pointer) { p.x += touchDX; p.y += touchDY; }
+  touchDX = touchDY = 0;
   if (level === 6 && WH && WH.bh) { // finite engine thrust near the black hole (mouse can't teleport you out)
     const mx = p.x - px, my = p.y - py0, m = Math.hypot(mx, my), cap = p.ship.speed * 1.05 * dt;
     if (m > cap) { p.x = px + mx * cap / m; p.y = py0 + my * cap / m; }
