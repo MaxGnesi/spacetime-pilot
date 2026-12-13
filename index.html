@@ -2818,8 +2818,9 @@ function update(dt) {
   else if (mouse) { p.x += (mouse.x - p.x) * Math.min(1, dt*16); p.y += (mouse.y - p.y) * Math.min(1, dt*16); }
   if (pointer) { p.x += touchDX; p.y += touchDY; }
   touchDX = touchDY = 0;
-  if (level === 6 && WH && WH.bh) { // finite engine thrust near the black hole (mouse can't teleport you out)
-    const mx = p.x - px, my = p.y - py0, m = Math.hypot(mx, my), cap = p.ship.speed * 1.05 * dt;
+  { // finite engine thrust: mouse / touch never teleport the ship, it flies there at most 1.5x its keyboard speed
+    const bh = level === 6 && WH && WH.bh; // near the black hole: barely more than keyboard speed
+    const mx = p.x - px, my = p.y - py0, m = Math.hypot(mx, my), cap = p.ship.speed * (bh ? 1.05 : 1.5) * dt;
     if (m > cap) { p.x = px + mx * cap / m; p.y = py0 + my * cap / m; }
   }
   p.x = clamp(p.x, 24, W-24); p.y = clamp(p.y, 40, H-30);
